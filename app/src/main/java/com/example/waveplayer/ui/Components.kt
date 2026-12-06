@@ -8,11 +8,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,13 +76,25 @@ fun PageInfo(text: String, modifier: Modifier = Modifier) {
 }
 
 /**
+ * Actions of the three-dot menu on a song row. Create it with remember so rows can still be skipped.
+ * [onRemoveFromPlaylist] is only set inside a custom playlist; it adds the "Hapus dari playlist" item.
+ */
+@Stable
+class SongMenu(
+    val onAddToPlaylist: (Song) -> Unit,
+    val onRemoveFromPlaylist: ((Song) -> Unit)? = null,
+)
+
+/**
  * All parameters are stable (Immutable Song, primitives, remembered lambdas), so rows are skipped during
  * recomposition. [currentId] is a State read here, so only rows whose "playing" status matters are redrawn.
+ * Without a [menu] the row looks exactly as before (heart only).
  */
 @Composable
 fun SongRow(
     song: Song, index: Int, style: ListStyle, favorite: Boolean,
     currentId: State<Long?>, onPlay: (Int) -> Unit, onFav: (Long) -> Unit,
+    menu: SongMenu? = null,
 ) {
     val compact = style == ListStyle.COMPACT
     val isCurrent = currentId.value == song.id
@@ -103,6 +121,35 @@ fun SongRow(
                 if (favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favorit",
                 tint = if (favorite) primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        if (menu != null) SongMenuButton(song, favorite, menu, onFav)
+    }
+}
+
+/** The ⋮ button and its dropdown. The heart next to it keeps working as before; the menu repeats Favorites. */
+@Composable
+private fun SongMenuButton(song: Song, favorite: Boolean, menu: SongMenu, onFav: (Long) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton({ open = true }) {
+            Icon(Icons.Default.MoreVert, "Menu lagu", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(if (favorite) "Hapus dari favorit" else "Tambahkan ke favorit") },
+                onClick = { open = false; onFav(song.id) },
+            )
+            DropdownMenuItem(
+                text = { Text("Tambahkan ke playlist") },
+                onClick = { open = false; menu.onAddToPlaylist(song) },
+            )
+            val remove = menu.onRemoveFromPlaylist
+            if (remove != null) {
+                DropdownMenuItem(
+                    text = { Text("Hapus dari playlist") },
+                    onClick = { open = false; remove(song) },
+                )
+            }
         }
     }
 }

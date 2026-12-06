@@ -27,10 +27,10 @@ typealias PlayAction = (List<Song>, Int) -> Unit
 /** Song rows with stable keys and content types; [play] is remembered by the caller so rows can be skipped. */
 private fun LazyListScope.songItems(
     songs: List<Song>, favorites: Set<Long>, style: ListStyle,
-    currentId: State<Long?>, play: (Int) -> Unit, onFav: (Long) -> Unit,
+    currentId: State<Long?>, play: (Int) -> Unit, onFav: (Long) -> Unit, menu: SongMenu? = null,
 ) {
     itemsIndexed(songs, key = { _, s -> s.id }, contentType = { _, _ -> "song" }) { i, s ->
-        SongRow(s, i, style, s.id in favorites, currentId, play, onFav)
+        SongRow(s, i, style, s.id in favorites, currentId, play, onFav, menu)
     }
 }
 
@@ -63,13 +63,13 @@ fun HomeScreen(
 @Composable
 fun SongsScreen(
     songs: List<Song>, favorites: Set<Long>, currentId: State<Long?>, settings: AppSettings,
-    listState: LazyListState, onPlay: PlayAction, onFav: (Long) -> Unit,
+    listState: LazyListState, onPlay: PlayAction, onFav: (Long) -> Unit, menu: SongMenu? = null,
 ) {
     val play = remember(songs, onPlay) { { i: Int -> onPlay(songs, i) } }
     Column(Modifier.fillMaxSize()) {
         PageInfo("${songs.size} lagu")
         LazyColumn(Modifier.weight(1f), state = listState) {
-            songItems(songs, favorites, settings.listStyle, currentId, play, onFav)
+            songItems(songs, favorites, settings.listStyle, currentId, play, onFav, menu)
         }
     }
 }
@@ -89,19 +89,36 @@ fun GroupsScreen(
     }
 }
 
+/**
+ * Shared list page (Favorites, Recently Played, custom playlists). The optional parameters default to the
+ * original behaviour: [info] is the song count, there is no header action, and no extra rows.
+ * [extraItems] adds rows after the songs (used for missing songs in a custom playlist).
+ */
 @Composable
 fun SongListScreen(
     emptyText: String, songs: List<Song>, favorites: Set<Long>, currentId: State<Long?>,
     settings: AppSettings, listState: LazyListState, onPlay: PlayAction, onFav: (Long) -> Unit,
+    menu: SongMenu? = null,
+    info: String = "${songs.size} lagu",
+    headerAction: (@Composable () -> Unit)? = null,
+    extraItems: LazyListScope.() -> Unit = {},
 ) {
     val play = remember(songs, onPlay) { { i: Int -> onPlay(songs, i) } }
     Column(Modifier.fillMaxSize()) {
-        PageInfo("${songs.size} lagu")
-        if (songs.isEmpty()) {
+        if (headerAction == null) {
+            PageInfo(info)
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                PageInfo(info, Modifier.weight(1f))
+                headerAction()
+            }
+        }
+        if (songs.isEmpty() && emptyText.isNotEmpty()) {
             Text(emptyText, modifier = Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         LazyColumn(Modifier.weight(1f), state = listState) {
-            songItems(songs, favorites, settings.listStyle, currentId, play, onFav)
+            songItems(songs, favorites, settings.listStyle, currentId, play, onFav, menu)
+            extraItems()
         }
     }
 }

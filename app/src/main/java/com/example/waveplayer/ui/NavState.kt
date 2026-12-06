@@ -11,8 +11,8 @@ import androidx.compose.runtime.setValue
 /** The four top-level destinations of the navigation panel. */
 enum class Destination { SONGS, PLAYLIST, SCAN, SETTINGS }
 
-/** Pages inside the Playlist destination. User-made playlists will be added here later. */
-enum class PlaylistRoute { HUB, FAVORITES, RECENT }
+/** Pages inside the Playlist destination. CUSTOM is a user-made playlist, identified by [NavState.customPlaylistId]. */
+enum class PlaylistRoute { HUB, FAVORITES, RECENT, CUSTOM }
 
 /** What the system Back button should do right now. */
 enum class BackTarget { NOW_PLAYING, PANEL, PLAYLIST_HUB, SONGS, NONE }
@@ -36,8 +36,8 @@ fun backTarget(
 
 /**
  * Custom navigation state (no navigation library). Songs is the start page.
- * Only [destination] and [playlistRoute] are saved across rotation / process death; the panel starts closed and
- * Now Playing starts hidden, exactly like before.
+ * Only [destination], [playlistRoute] and [customPlaylistId] are saved across rotation / process death; the panel
+ * starts closed and Now Playing starts hidden, exactly like before.
  *
  * [panelOpen] is the logical open/closed flag. It is written only by [TopNavState], which animates the panel to match.
  */
@@ -45,10 +45,14 @@ fun backTarget(
 class NavState(
     initialDestination: Destination = Destination.SONGS,
     initialRoute: PlaylistRoute = PlaylistRoute.HUB,
+    initialCustomPlaylistId: Long? = null,
 ) {
     var destination by mutableStateOf(initialDestination)
         private set
     var playlistRoute by mutableStateOf(initialRoute)
+        private set
+    /** Only meaningful while [playlistRoute] is [PlaylistRoute.CUSTOM]; null otherwise. */
+    var customPlaylistId by mutableStateOf(initialCustomPlaylistId)
         private set
     var panelOpen by mutableStateOf(false)
         internal set
@@ -59,16 +63,29 @@ class NavState(
 
     /** Choosing Playlist always lands on the Hub, even when a sub-page was open. */
     fun select(d: Destination) {
-        if (d == Destination.PLAYLIST) playlistRoute = PlaylistRoute.HUB
+        if (d == Destination.PLAYLIST) {
+            playlistRoute = PlaylistRoute.HUB
+            customPlaylistId = null
+        }
         destination = d
     }
 
     fun openPlaylistRoute(r: PlaylistRoute) {
         destination = Destination.PLAYLIST
         playlistRoute = r
+        customPlaylistId = null
     }
 
-    fun backToHub() { playlistRoute = PlaylistRoute.HUB }
+    fun openCustomPlaylist(id: Long) {
+        destination = Destination.PLAYLIST
+        playlistRoute = PlaylistRoute.CUSTOM
+        customPlaylistId = id
+    }
+
+    fun backToHub() {
+        playlistRoute = PlaylistRoute.HUB
+        customPlaylistId = null
+    }
 
     fun openNowPlaying(withLyrics: Boolean) {
         startLyrics = withLyrics
@@ -81,15 +98,19 @@ class NavState(
     }
 
     companion object {
-        /** Saved as "DESTINATION|ROUTE"; unknown or missing names fall back to Songs / Hub. */
+        /**
+         * Saved as "DESTINATION|ROUTE|ID". The old two-part "DESTINATION|ROUTE" still restores. Unknown names fall
+         * back to Songs / Hub, and a CUSTOM route without a valid positive id falls back to the Hub.
+         */
         val Saver: Saver<NavState, String> = Saver(
-            save = { "${it.destination.name}|${it.playlistRoute.name}" },
+            save = { "${it.destination.name}|${it.playlistRoute.name}|${it.customPlaylistId ?: ""}" },
             restore = { saved ->
                 val parts = saved.split('|')
-                NavState(
-                    Destination.values().firstOrNull { it.name == parts.getOrNull(0) } ?: Destination.SONGS,
-                    PlaylistRoute.values().firstOrNull { it.name == parts.getOrNull(1) } ?: PlaylistRoute.HUB,
-                )
+                val destination = Destination.values().firstOrNull { it.name == parts.getOrNull(0) } ?: Destination.SONGS
+                val route = PlaylistRoute.values().firstOrNull { it.name == parts.getOrNull(1) } ?: PlaylistRoute.HUB
+                val id = parts.getOrNull(2)?.toLongOrNull()?.takeIf { it > 0L }
+                if (route == PlaylistRoute.CUSTOM && id != null) NavState(destination, route, id)
+                else NavState(destination, if (route == PlaylistRoute.CUSTOM) PlaylistRoute.HUB else route)
             },
         )
     }

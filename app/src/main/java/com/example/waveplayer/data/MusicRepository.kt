@@ -9,7 +9,6 @@ import java.io.File
 
 /** Reads the whole MediaStore audio index (all folders and volumes visible to the app). */
 object MusicRepository {
-    private val albumArtBase: Uri = Uri.parse("content://media/external/audio/albumart")
     private const val MIN_DURATION_MS = 30_000
 
     @Suppress("DEPRECATION") // DATA is only used to derive folder (API < 29) and the .lrc sidecar path.
@@ -26,6 +25,7 @@ object MusicRepository {
             MediaStore.Audio.Media.ALBUM_ID,
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.DATE_MODIFIED,
             MediaStore.Audio.Media.DATA,
         )
         if (Build.VERSION.SDK_INT >= 30) projection += MediaStore.Audio.Media.GENRE
@@ -34,6 +34,7 @@ object MusicRepository {
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= $MIN_DURATION_MS"
         val order = "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
 
+        val artAuthority = ArtworkUris.authority(context.packageName)
         val unique = LinkedHashMap<String, Song>() // de-duplicate by title+artist+duration
         context.contentResolver.query(collection, projection.toTypedArray(), selection, null, order)?.use { c ->
             val total = c.count
@@ -44,6 +45,7 @@ object MusicRepository {
             val albumIdCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
             val durCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
             val addedCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+            val modifiedCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
             val dataCol = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
             val genreCol = if (Build.VERSION.SDK_INT >= 30) c.getColumnIndex(MediaStore.Audio.Media.GENRE) else -1
             val relCol = if (Build.VERSION.SDK_INT >= 29) c.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH) else -1
@@ -73,7 +75,8 @@ object MusicRepository {
                         durationMs = duration,
                         dateAdded = c.getLong(addedCol),
                         uri = ContentUris.withAppendedId(collection, id),
-                        artUri = ContentUris.withAppendedId(albumArtBase, albumId),
+                        // Per song, not per album: albumart/<albumId> gave every song of one MediaStore album the same picture.
+                        artUri = Uri.parse(ArtworkUris.build(artAuthority, id, c.getLong(modifiedCol))),
                         path = path,
                     )
                 }

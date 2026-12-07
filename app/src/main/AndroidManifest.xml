@@ -39,6 +39,12 @@
             </intent-filter>
         </service>
 
+        <!-- Per-song artwork for Coil, the notification and the widget. Only this app can read it. -->
+        <provider
+            android:name=".data.ArtworkProvider"
+            android:authorities="${applicationId}.artwork"
+            android:exported="false" />
+
         <receiver
             android:name=".widget.PlayerWidgetProvider"
             android:exported="true"

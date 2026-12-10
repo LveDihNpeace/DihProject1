@@ -1,11 +1,12 @@
 package com.example.waveplayer.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
@@ -35,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.waveplayer.data.AppSettings
+import com.example.waveplayer.data.ListStyle
 import com.example.waveplayer.data.Playlist
 import com.example.waveplayer.data.PlaylistEntry
 import com.example.waveplayer.data.ResolvedPlaylist
@@ -76,7 +78,7 @@ fun CustomPlaylistScreen(
                 Icon(Icons.Default.Delete, "Hapus playlist", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
-        extraItems = { if (showMissing) missingItems(resolved.missing, onRemoveEntries) },
+        extraItems = { if (showMissing) missingItems(resolved.missing, settings.listStyle, onRemoveEntries) },
     )
 
     if (confirmDelete) {
@@ -94,37 +96,49 @@ fun CustomPlaylistScreen(
     }
 }
 
-private fun LazyListScope.missingItems(missing: List<PlaylistEntry>, onRemoveEntries: (List<Long>) -> Unit) {
+private fun LazyListScope.missingItems(missing: List<PlaylistEntry>, style: ListStyle, onRemoveEntries: (List<Long>) -> Unit) {
     items(missing, key = { "missing_${it.id}" }, contentType = { "missing" }) { e ->
-        MissingSongRow(e) { onRemoveEntries(listOf(e.id)) }
+        MissingSongRow(e, style) { onRemoveEntries(listOf(e.id)) }
     }
 }
 
-/** A stored song that is not in the library right now. It stays in the playlist until the user removes it. */
+/**
+ * A stored song that is not in the library right now. It stays in the playlist until the user removes it.
+ * Same size and spacing as a normal song row for the current [ListStyle].
+ */
 @Composable
-private fun MissingSongRow(entry: PlaylistEntry, onRemove: () -> Unit) {
+private fun MissingSongRow(entry: PlaylistEntry, style: ListStyle, onRemove: () -> Unit) {
+    val m = songRowMetrics(style)
+    val artShape = RoundedCornerShape(m.artRadius)
     Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp).heightIn(min = m.minHeight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+            Modifier.padding(start = 8.dp, top = m.vertical, bottom = m.vertical).size(m.art).clip(artShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, artShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Default.Warning, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.outline)
+            Icon(Icons.Default.Warning, null, Modifier.size(m.art / 2), tint = MaterialTheme.colorScheme.outline)
         }
-        Column(Modifier.padding(start = 14.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.padding(start = m.gap, top = m.vertical, bottom = m.vertical).weight(1f)) {
             Text(
                 entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = if (m.compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 "${entry.artist} • Tidak ditemukan di perangkat", maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                style = if (m.compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
             )
         }
         IconButton(onRemove) {
-            Icon(Icons.Default.Close, "Hapus dari playlist", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(
+                Icons.Default.Close, contentDescription = "Hapus ${entry.title} dari playlist",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

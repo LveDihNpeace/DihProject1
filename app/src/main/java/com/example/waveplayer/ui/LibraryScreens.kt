@@ -24,6 +24,9 @@ import com.example.waveplayer.data.Song
 
 typealias PlayAction = (List<Song>, Int) -> Unit
 
+/** Small breathing room above the first and below the last song row. */
+private val ListPadding = PaddingValues(top = 4.dp, bottom = 8.dp)
+
 /** Song rows with stable keys and content types; [play] is remembered by the caller so rows can be skipped. */
 private fun LazyListScope.songItems(
     songs: List<Song>, favorites: Set<Long>, style: ListStyle,
@@ -68,7 +71,13 @@ fun SongsScreen(
     val play = remember(songs, onPlay) { { i: Int -> onPlay(songs, i) } }
     Column(Modifier.fillMaxSize()) {
         PageInfo("${songs.size} lagu")
-        LazyColumn(Modifier.weight(1f), state = listState) {
+        if (songs.isEmpty()) {
+            Text(
+                "Belum ada lagu. Buka Scan Music untuk memindai.",
+                modifier = Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        LazyColumn(Modifier.weight(1f), state = listState, contentPadding = ListPadding) {
             songItems(songs, favorites, settings.listStyle, currentId, play, onFav, menu)
         }
     }
@@ -116,7 +125,7 @@ fun SongListScreen(
         if (songs.isEmpty() && emptyText.isNotEmpty()) {
             Text(emptyText, modifier = Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        LazyColumn(Modifier.weight(1f), state = listState) {
+        LazyColumn(Modifier.weight(1f), state = listState, contentPadding = ListPadding) {
             songItems(songs, favorites, settings.listStyle, currentId, play, onFav, menu)
             extraItems()
         }

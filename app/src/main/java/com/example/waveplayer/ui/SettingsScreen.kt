@@ -81,7 +81,7 @@ fun SettingsScreen(settings: AppSettings, vm: SettingsViewModel, scrollState: Sc
     if (showEq) EqualizerSheet { showEq = false }
     val blurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
-    Column(Modifier.fillMaxSize().verticalScroll(scrollState)) {
+    Column(Modifier.fillMaxSize().topFade { scrollState.scrolledPx() }.verticalScroll(scrollState)) {
         Text("Appearance", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 20.dp, top = 12.dp))
         Section("Tema") {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

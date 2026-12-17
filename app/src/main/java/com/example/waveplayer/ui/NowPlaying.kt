@@ -124,10 +124,14 @@ fun NowPlayingScreen(
     // areas would reach the lists, mini player and navigation bar underneath. An empty pointerInput registers the
     // node (this is what Material3 Surface does) without reading or consuming any event, so Slider, buttons and
     // scrolling children keep receiving their gestures normally.
+    // Always a dark screen: light status-bar icons while it is open (the previous setting returns when it closes).
+    StatusBarIcons(darkIcons = false)
     Box(Modifier.fillMaxSize().pointerInput(Unit) { }) {
         DynamicBackground(palette, item?.mediaMetadata?.artworkUri, settings.blur)
+        TopScrim(Modifier.align(Alignment.TopStart))
         Column(
-            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 8.dp),
+            // No top padding: the top row (48 dp buttons) is as compact as the header of the other pages.
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

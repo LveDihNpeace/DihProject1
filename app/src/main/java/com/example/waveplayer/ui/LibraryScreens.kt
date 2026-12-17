@@ -77,7 +77,10 @@ fun SongsScreen(
                 modifier = Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        LazyColumn(Modifier.weight(1f), state = listState, contentPadding = ListPadding) {
+        LazyColumn(
+            Modifier.weight(1f).topFade { listState.scrolledPx() },
+            state = listState, contentPadding = ListPadding,
+        ) {
             songItems(songs, favorites, settings.listStyle, currentId, play, onFav, menu)
         }
     }
@@ -125,7 +128,10 @@ fun SongListScreen(
         if (songs.isEmpty() && emptyText.isNotEmpty()) {
             Text(emptyText, modifier = Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        LazyColumn(Modifier.weight(1f), state = listState, contentPadding = ListPadding) {
+        LazyColumn(
+            Modifier.weight(1f).topFade { listState.scrolledPx() },
+            state = listState, contentPadding = ListPadding,
+        ) {
             songItems(songs, favorites, settings.listStyle, currentId, play, onFav, menu)
             extraItems()
         }

@@ -17,7 +17,11 @@ import com.example.waveplayer.viewmodel.LibraryViewModel
 fun ScanScreen(library: LibraryViewModel) {
     val scan by library.scan.collectAsStateWithLifecycle()
     val lib by library.library.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+    val scroll = rememberScrollState()
+    Column(
+        Modifier.fillMaxSize().topFade { scroll.scrolledPx() }.verticalScroll(scroll)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
         ScanCard(scan, lib.songs.size, library::scan)
     }
 }

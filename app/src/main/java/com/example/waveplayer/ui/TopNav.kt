@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
@@ -37,7 +38,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private val HeaderHeight = 56.dp
+/** The header is at least this tall (below the status bar) and grows with the system font size. */
+private val HeaderMinHeight = 48.dp
 
 /**
  * Animation and gesture state of the top panel. [progress] is 0 (closed) .. 1 (open).
@@ -123,9 +125,12 @@ private val navEntries = listOf(
 )
 
 /**
- * App shell: header (56 dp below the status bar) + expandable panel + the page.
+ * App shell: header + the page area, stacked in a Column, so the header is as tall as its content needs (at least
+ * [HeaderMinHeight], more when the system font is large; a long title may use two lines).
+ * The header has the page background colour (same as the status bar area behind it), so there is no separate band.
  * The panel pushes the page down: the page is only shifted with offset{} (layout phase, no re-measure, no
- * recomposition) and clipped to its own area, so it never draws over the Mini Player. The panel is not an overlay.
+ * recomposition) and everything is clipped to the page area, so nothing draws over the header or the Mini Player.
+ * The panel is not an overlay; it slides out from the top edge of the page area.
  * The header is the only place that shows the page title.
  */
 @Composable
@@ -138,13 +143,46 @@ fun NavShell(
     onSelect: (Destination) -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val headerTotal = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + HeaderHeight
     val shown by remember(nav, top) { derivedStateOf { nav.panelOpen || top.progress.value > 0f } }
-    val surface = MaterialTheme.colorScheme.surface
+    val bezel = MaterialTheme.colorScheme.background
+    // Status-bar icons: whichever of black / white contrasts more with the bezel, whatever the system theme is.
+    StatusBarIcons(darkIcons = contrastRatio(Color.Black, bezel) >= contrastRatio(Color.White, bezel))
+    val open = nav.panelOpen
 
-    Box(Modifier.fillMaxSize()) {
-        // ---- page area (below the header), pushed down by the panel ----
-        Box(Modifier.fillMaxSize().padding(top = headerTotal).clipToBounds()) {
+    Column(Modifier.fillMaxSize()) {
+        // ---- header: title, back (sub-pages), chevron. Whole bar toggles on tap and opens on drag down ----
+        Row(
+            Modifier.fillMaxWidth().background(bezel).statusBarsPadding().heightIn(min = HeaderMinHeight)
+                .testTag("navHeader").panelDrag(top),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (showBack) {
+                IconButton(onBack, Modifier.testTag("navBack")) { Icon(Icons.Default.ArrowBack, "Kembali") }
+            } else {
+                Spacer(Modifier.width(16.dp))
+            }
+            Row(
+                Modifier.weight(1f).heightIn(min = HeaderMinHeight)
+                    .clickable(
+                        onClickLabel = if (open) "Tutup menu navigasi" else "Buka menu navigasi",
+                        role = Role.Button,
+                        onClick = top::toggle,
+                    )
+                    .semantics { stateDescription = if (open) "Menu terbuka" else "Menu tertutup" }
+                    .testTag("navToggle")
+                    .padding(end = 16.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    title, style = MaterialTheme.typography.titleLarge, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+                Icon(Icons.Default.KeyboardArrowDown, null, Modifier.graphicsLayer { rotationZ = top.progress.value * 180f })
+            }
+        }
+
+        // ---- page area, pushed down by the panel ----
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
             Box(
                 Modifier.fillMaxSize()
                     .offset { IntOffset(0, (top.progress.value * top.panelHeightPx).roundToInt()) },
@@ -164,52 +202,22 @@ fun NavShell(
                         .panelDrag(top),
                 )
             }
-        }
 
-        // ---- panel: slides out from behind the header ----
-        Column(
-            Modifier.align(Alignment.TopStart).fillMaxWidth().padding(top = headerTotal)
-                .offset { IntOffset(0, (-(1f - top.progress.value) * top.panelHeightPx).roundToInt()) }
-                .graphicsLayer { alpha = if (top.progress.value > 0f) 1f else 0f }
-                .onSizeChanged { top.panelHeightPx = it.height.toFloat() }
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .then(if (shown) Modifier else Modifier.clearAndSetSemantics { }) // hidden items are not read by TalkBack
-                .panelDrag(top)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            navEntries.forEach { e ->
-                NavItem(e.icon, e.label, selected = nav.destination == e.destination, enabled = shown) { onSelect(e.destination) }
-            }
-        }
-
-        // ---- header: title, back (sub-pages), chevron. Whole bar toggles on tap and opens on drag down ----
-        val open = nav.panelOpen
-        Row(
-            Modifier.fillMaxWidth().background(surface).statusBarsPadding().height(HeaderHeight).panelDrag(top),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (showBack) {
-                IconButton(onBack) { Icon(Icons.Default.ArrowBack, "Kembali") }
-            } else {
-                Spacer(Modifier.width(16.dp))
-            }
-            Row(
-                Modifier.weight(1f).fillMaxHeight()
-                    .clickable(
-                        onClickLabel = if (open) "Tutup menu navigasi" else "Buka menu navigasi",
-                        role = Role.Button,
-                        onClick = top::toggle,
-                    )
-                    .semantics { stateDescription = if (open) "Menu terbuka" else "Menu tertutup" }
-                    .padding(end = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            // ---- panel: slides out from the top edge of the page area ----
+            Column(
+                Modifier.align(Alignment.TopStart).fillMaxWidth()
+                    .offset { IntOffset(0, (-(1f - top.progress.value) * top.panelHeightPx).roundToInt()) }
+                    .graphicsLayer { alpha = if (top.progress.value > 0f) 1f else 0f }
+                    .onSizeChanged { top.panelHeightPx = it.height.toFloat() }
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .then(if (shown) Modifier else Modifier.clearAndSetSemantics { }) // hidden items are not read by TalkBack
+                    .panelDrag(top)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    title, style = MaterialTheme.typography.titleLarge, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                )
-                Icon(Icons.Default.KeyboardArrowDown, null, Modifier.graphicsLayer { rotationZ = top.progress.value * 180f })
+                navEntries.forEach { e ->
+                    NavItem(e.icon, e.label, selected = nav.destination == e.destination, enabled = shown) { onSelect(e.destination) }
+                }
             }
         }
     }
